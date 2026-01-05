@@ -6,7 +6,7 @@ module.exports = {
         .setName('remove')
         .setDescription('Ürünü marketten siler')
         .setDefaultMemberPermissions(PermissionFlagsBits.Administrator)
-        .addStringOption(o => o.setName('index').setRequired(true).setDescription('Silinecek ürün ID')),
+        .addStringOption(o => o.setName('index').setDescription('Silinecek ürünün ID değeri').setRequired(true)),
 
     async execute(interaction) {
         const idx = interaction.options.getString('index');
