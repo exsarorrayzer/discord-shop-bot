@@ -29,14 +29,18 @@ module.exports = async (interaction, client) => {
         db.prepare('INSERT INTO carts VALUES (?, ?, ?)').run(interaction.user.id, channel.id, JSON.stringify([idx]));
     } else {
         channel = interaction.guild.channels.cache.get(cart.channel_id);
+        if (!channel) {
+            db.prepare('DELETE FROM carts WHERE user_id = ?').run(interaction.user.id);
+            return interaction.reply({ content: 'Eski sepet kanalı bulunamadı, lütfen tekrar deneyin.', ephemeral: true });
+        }
         const items = JSON.parse(cart.items);
         items.push(idx);
         db.prepare('UPDATE carts SET items = ? WHERE user_id = ?').run(JSON.stringify(items), interaction.user.id);
 
-        // Eski butonlu mesajları temizle (Sadece sepet kanalı içindeki butonları kaldırır)
-        const messages = await channel.messages.fetch({ limit: 10 });
-        const lastButtonMsg = messages.find(m => m.components.length > 0);
-        if (lastButtonMsg) await lastButtonMsg.edit({ components: [] });
+        const messages = await channel.messages.fetch({ limit: 20 });
+        for (const msg of messages.values()) {
+            if (msg.components.length > 0) await msg.edit({ components: [] }).catch(() => {});
+        }
     }
 
     const embed = new EmbedBuilder()
@@ -50,5 +54,5 @@ module.exports = async (interaction, client) => {
     );
 
     await channel.send({ embeds: [embed], components: [row] });
-    await interaction.reply({ content: 'Ürün sepete eklendi.', ephemeral: true });
+    await interaction.reply({ content: 'Ürün eklendi.', ephemeral: true });
 };
