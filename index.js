@@ -1,12 +1,12 @@
 const { Client, GatewayIntentBits, Collection, REST, Routes, Partials } = require('discord.js');
 const fs = require('fs');
-const { getConfig, createEmbed } = require('./utils');
-const db = require('./database');
+const path = require('path');
+const config = require('./config.json');
 
 const client = new Client({
     intents: [
-        GatewayIntentBits.Guilds, 
-        GatewayIntentBits.GuildMessages, 
+        GatewayIntentBits.Guilds,
+        GatewayIntentBits.GuildMessages,
         GatewayIntentBits.GuildInvites,
         GatewayIntentBits.DirectMessages,
         GatewayIntentBits.MessageContent
@@ -15,57 +15,48 @@ const client = new Client({
 });
 
 client.commands = new Collection();
-const invites = new Map();
+const commands = [];
+
+const commandsPath = path.join(__dirname, 'commands');
+const commandFiles = fs.readdirSync(commandsPath).filter(file => file.endsWith('.js'));
+
+for (const file of commandFiles) {
+    const command = require(`./commands/${file}`);
+    client.commands.set(command.data.name, command);
+    commands.push(command.data.toJSON());
+}
 
 client.once('ready', async () => {
-    const config = getConfig();
     const rest = new REST({ version: '10' }).setToken(config.bot.token);
-    const commands = [];
-    const commandFiles = fs.readdirSync('./commands').filter(file => file.endsWith('.js'));
-
-    for (const file of commandFiles) {
-        const command = require(`./commands/${file}`);
-        client.commands.set(command.data.name, command);
-        commands.push(command.data.toJSON());
+    try {
+        await rest.put(Routes.applicationCommands(client.user.id), { body: commands });
+    } catch (error) {
+        console.error(error);
     }
-
-    await rest.put(Routes.applicationCommands(client.user.id), { body: commands });
-
-    client.guilds.cache.forEach(async g => {
-        const firstInvites = await g.invites.fetch();
-        invites.set(g.id, new Map(firstInvites.map(i => [i.code, i.uses])));
-    });
-
-    console.log('Ecosystem Active');
+    console.log(`${client.user.tag} Online`);
 });
 
-client.on('guildMemberAdd', async member => {
-    const config = getConfig();
-    const newInvites = await member.guild.invites.fetch();
-    const oldInvites = invites.get(member.guild.id);
-    const invite = newInvites.find(i => i.uses > oldInvites.get(i.code));
-    
-    const accountAge = (Date.now() - member.user.createdTimestamp) / (1000 * 60 * 60 * 24);
-    if (accountAge < config.settings.min_account_age_days) {
-        await member.kick('Fake/Token Account Protection');
-        return;
+client.on('interactionCreate', async (interaction) => {
+    const currentConfig = JSON.parse(fs.readFileSync('./config.json', 'utf8'));
+    if (currentConfig.bot.maintenance && interaction.user.id !== currentConfig.bot.owner_id) {
+        return interaction.reply({ content: '🛠️ Bakım modundayız.', ephemeral: true });
     }
 
-    if (invite && invite.inviter) {
-        db.prepare('INSERT OR IGNORE INTO users (user_id) VALUES (?)').run(invite.inviter.id);
-        db.prepare('UPDATE users SET invites = invites + 1 WHERE user_id = ?').run(invite.inviter.id);
+    if (interaction.isChatInputCommand()) {
+        const command = client.commands.get(interaction.commandName);
+        if (!command) return;
+        try { await command.execute(interaction); } catch (e) { console.error(e); }
     }
-    
-    invites.set(member.guild.id, new Map(newInvites.map(i => [i.code, i.uses])));
+
+    if (interaction.isButton() || interaction.isModalSubmit()) {
+        const buttonHandler = require('./events/buttonHandler');
+        const adminActions = require('./events/adminActions');
+        const cartHandler = require('./events/cartHandler');
+
+        await buttonHandler(interaction, client);
+        await adminActions(interaction, client);
+        await cartHandler(interaction, client);
+    }
 });
 
-const mainHandler = require('./events/mainHandler');
-client.on('interactionCreate', (interaction) => {
-    const config = getConfig();
-    if (config.bot.maintenance && interaction.user.id !== config.bot.owner_id) {
-        return interaction.reply({ content: '🛠️ Bot şu an bakımda.', ephemeral: true });
-    }
-    mainHandler(interaction, client);
-});
-
-client.login(getConfig().bot.token);
+client.login(config.bot.token);
