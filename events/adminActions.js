@@ -1,113 +1,48 @@
-const fs = require('fs');
 const { EmbedBuilder, ActionRowBuilder, ButtonBuilder, ButtonStyle, ModalBuilder, TextInputBuilder, TextInputStyle } = require('discord.js');
-const config = require('../config.json'); // Config dosyasını oku
+const db = require('../database/db');
+const config = require('../config.json');
 
-// Bu fonksiyonu interactionCreate içine ekle veya require et
 module.exports = async (interaction, client) => {
-    
-    // --- ADMIN BUTONLARI ---
-    if (interaction.customId.startsWith('admin_')) {
-        const [_, action, targetId] = interaction.customId.split('_');
+    if (interaction.isButton() && interaction.customId.startsWith('admin_')) {
+        const [_, type, targetId] = interaction.customId.split('_');
         const targetUser = await client.users.fetch(targetId);
-        
-        // Sepeti veritabanından çek (Ürünleri listelemek için)
-        const cart = db.prepare('SELECT * FROM active_carts WHERE user_id = ?').get(targetId);
-        const productList = cart ? JSON.parse(cart.items).join(', ') : 'Bilinmiyor';
+        const cart = db.prepare('SELECT * FROM carts WHERE user_id = ?').get(targetId);
 
-        // 1. DELIVERED (Teslim Edildi)
-        if (action === 'deliver') {
-            const deliverEmbed = new EmbedBuilder()
-                .setTitle(`ADMIN - ${interaction.user.username} Ticketinizi \`teslim edildi\` Olarak İşaretledi`)
-                .setDescription(`📦 **Ürünler:** ${productList}\n\nÜrünlerinizi yetkili **${interaction.user.username}** teslim edildi olarak işaretledi.\n\nEğer teslimat almadıysanız lütfen aşağıdaki **İletişim** butonuna tıklayın.`)
-                .setColor('#00FF00') // Yeşil
-                .addFields({ name: '📞 Sahip İletişim', value: config.owner_username })
-                .setFooter({ text: 'Gönderilen gereksiz, sahte istekler karaliste sebebidir.' });
+        if (type === 'deliver') {
+            const embed = new EmbedBuilder()
+                .setTitle(`ADMIN - ${interaction.user.username} Ticketinizi Teslim Etti`)
+                .setDescription(`Ürünleriniz başarıyla teslim edildi.`)
+                .setColor(config.colors.success)
+                .setFooter({ text: config.messages.footer });
 
             const row = new ActionRowBuilder().addComponents(
-                new ButtonBuilder().setCustomId('user_contact_complaint').setLabel('İletişim / Şikayet').setStyle(ButtonStyle.Danger)
+                new ButtonBuilder().setCustomId('open_complaint').setLabel('Şikayet/İletişim').setStyle(ButtonStyle.Danger)
             );
 
-            try {
-                await targetUser.send({ embeds: [deliverEmbed], components: [row] });
-                // Veritabanından ve kanaldan temizle
-                if(cart) {
-                    const ch = interaction.guild.channels.cache.get(cart.channel_id);
-                    if(ch) ch.delete();
-                    db.prepare('DELETE FROM active_carts WHERE user_id = ?').run(targetId);
-                }
-                await interaction.reply({ content: `✅ ${targetUser.tag} kullanıcısına teslimat mesajı iletildi.`, ephemeral: true });
-            } catch (e) {
-                await interaction.reply({ content: `⚠️ Kullanıcının DM'i kapalı, mesaj gönderilemedi.`, ephemeral: true });
-            }
+            await targetUser.send({ embeds: [embed], components: [row] }).catch(() => {});
         }
 
-        // 2. DENIED (Reddedildi)
-        if (action === 'deny') {
-            const denyEmbed = new EmbedBuilder()
-                .setTitle(`ADMIN - ${interaction.user.username} Ticketinizi \`reddedildi\` Olarak İşaretledi`)
-                .setDescription(`🛑 **Ürünler:** ${productList}\n\nÜrün talebiniz yetkili **${interaction.user.username}** tarafından Reddedildi.\n\nEğer bu yanıttan memnun değilseniz aşağıdaki **İletişim** butonunu kullanın.`)
-                .setColor('#FF0000') // Kırmızı
-                .addFields({ name: '📞 Sahip İletişim', value: config.owner_username })
-                .setFooter({ text: 'Gönderilen gereksiz, sahte istekler karaliste sebebidir.' });
-
-            const row = new ActionRowBuilder().addComponents(
-                new ButtonBuilder().setCustomId('user_contact_complaint').setLabel('İletişim / Şikayet').setStyle(ButtonStyle.Danger)
-            );
-
-            try {
-                await targetUser.send({ embeds: [denyEmbed], components: [row] });
-                // Kanalı ve db kaydını temizle
-                 if(cart) {
-                    const ch = interaction.guild.channels.cache.get(cart.channel_id);
-                    if(ch) ch.delete();
-                    db.prepare('DELETE FROM active_carts WHERE user_id = ?').run(targetId);
-                }
-                await interaction.reply({ content: `⛔ ${targetUser.tag} kullanıcısına ret mesajı iletildi.`, ephemeral: true });
-            } catch (e) {
-                await interaction.reply({ content: `⚠️ Kullanıcının DM'i kapalı.`, ephemeral: true });
-            }
+        if (cart) {
+            const ch = interaction.guild.channels.cache.get(cart.channel_id);
+            if (ch) await ch.delete().catch(() => {});
+            db.prepare('DELETE FROM carts WHERE user_id = ?').run(targetId);
         }
+        await interaction.reply({ content: 'İşlem tamam.', ephemeral: true });
     }
 
-    // --- KULLANICI ŞİKAYET BUTONU (DM İÇİNDEN) ---
-    if (interaction.customId === 'user_contact_complaint') {
-        const modal = new ModalBuilder()
-            .setCustomId('modal_complaint_submit')
-            .setTitle('Şikayet / Destek Bildirimi');
-
-        const reasonInput = new TextInputBuilder()
-            .setCustomId('complaint_reason')
-            .setLabel('Sorununuzu Açıklayın')
-            .setStyle(TextInputStyle.Paragraph)
-            .setRequired(true);
-
-        const row = new ActionRowBuilder().addComponents(reasonInput);
-        modal.addComponents(row);
-
+    if (interaction.isButton() && interaction.customId === 'open_complaint') {
+        const modal = new ModalBuilder().setCustomId('complaint_modal').setTitle('Şikayet Formu');
+        const input = new TextInputBuilder().setCustomId('text').setLabel('Açıklama').setStyle(TextInputStyle.Paragraph).setRequired(true);
+        modal.addComponents(new ActionRowBuilder().addComponents(input));
         await interaction.showModal(modal);
     }
 
-    // --- MODAL SUBMIT (ŞİKAYET GÖNDERİMİ) ---
-    if (interaction.isModalSubmit() && interaction.customId === 'modal_complaint_submit') {
-        const reason = interaction.fields.getTextInputValue('complaint_reason');
-        
-        // Log kanalını config'den çek
-        const logChannel = await client.channels.fetch(config.complaint_channel_id).catch(() => null);
-
-        if (logChannel) {
-            const logEmbed = new EmbedBuilder()
-                .setTitle('🚨 Yeni Şikayet / İletişim Talebi')
-                .setAuthor({ name: interaction.user.tag, iconURL: interaction.user.displayAvatarURL() })
-                .addFields(
-                    { name: 'Kullanıcı ID', value: interaction.user.id },
-                    { name: 'Açıklama', value: reason }
-                )
-                .setColor('#FF5500')
-                .setTimestamp();
-            
-            await logChannel.send({ embeds: [logEmbed] });
+    if (interaction.isModalSubmit() && interaction.customId === 'complaint_modal') {
+        const text = interaction.fields.getTextInputValue('text');
+        const log = client.channels.cache.get(config.channels.complaint_channel_id);
+        if (log) {
+            log.send({ content: `🚨 **Şikayet:**\nKullanıcı: ${interaction.user.tag}\nMesaj: ${text}` });
         }
-
-        await interaction.reply({ content: '✅ Bildiriminiz yöneticilere iletildi. Geri dönüş yapılacaktır.', ephemeral: true });
+        await interaction.reply({ content: 'İletildi.', ephemeral: true });
     }
 };
