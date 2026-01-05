@@ -1,29 +1,31 @@
-const { SlashCommandBuilder, ActionRowBuilder, ButtonBuilder, ButtonStyle, EmbedBuilder } = require('discord.js');
+const { SlashCommandBuilder, ActionRowBuilder, ButtonBuilder, ButtonStyle, EmbedBuilder, PermissionFlagsBits } = require('discord.js');
 const db = require('../database/db');
-const config = require('../config.json');
+const fs = require('fs');
 
 module.exports = {
     data: new SlashCommandBuilder()
         .setName('requests')
-        .setDescription('Talepleri yönet')
-        .addUserOption(o => o.setName('user').setRequired(true).setDescription('Müşteri')),
+        .setDescription('Aktif talebi yönetir')
+        .setDefaultMemberPermissions(PermissionFlagsBits.Administrator)
+        .addUserOption(o => o.setName('user').setDescription('Müşteri').setRequired(true)),
 
     async execute(interaction) {
+        const config = JSON.parse(fs.readFileSync('./config.json', 'utf8'));
         const target = interaction.options.getUser('user');
         const cart = db.prepare('SELECT * FROM carts WHERE user_id = ?').get(target.id);
 
-        if (!cart) return interaction.reply({ content: 'Aktif sepet yok.', ephemeral: true });
+        if (!cart) return interaction.reply({ content: 'Bu kullanıcıya ait aktif bir talep/sepet bulunamadı.', ephemeral: true });
 
         const embed = new EmbedBuilder()
             .setTitle('Talep Yönetimi')
-            .setDescription(`**Müşteri:** ${target.tag}\n**Ürünler:** ${JSON.parse(cart.items).join(', ')}`)
+            .setDescription(`**Müşteri:** ${target.tag}\n**İçerik:** ${JSON.parse(cart.items).join(', ')}`)
             .setColor(config.colors.primary);
 
         const row = new ActionRowBuilder().addComponents(
-            new ButtonBuilder().setCustomId(`admin_deliver_${target.id}`).setLabel('Teslim Et').setStyle(ButtonStyle.Success),
-            new ButtonBuilder().setCustomId(`admin_deny_${target.id}`).setLabel('Reddet').setStyle(ButtonStyle.Danger)
+            new ButtonBuilder().setCustomId(`admin_deliver_${target.id}`).setLabel('Teslim Et ve Kapat').setStyle(ButtonStyle.Success),
+            new ButtonBuilder().setCustomId(`admin_deny_${target.id}`).setLabel('Reddet ve Sil').setStyle(ButtonStyle.Danger)
         );
 
-        await interaction.reply({ embeds: [embed], components: [row] });
+        await interaction.reply({ embeds: [embed], components: [row], ephemeral: true });
     }
 };
