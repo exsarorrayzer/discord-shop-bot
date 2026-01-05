@@ -5,7 +5,7 @@ const fs = require('fs');
 module.exports = {
     data: new SlashCommandBuilder()
         .setName('requests')
-        .setDescription('Aktif talebi yönetir')
+        .setDescription('Aktif talebi veya sepeti yönetir')
         .setDefaultMemberPermissions(PermissionFlagsBits.Administrator)
         .addUserOption(o => o.setName('user').setDescription('Müşteri').setRequired(true)),
 
@@ -16,12 +16,19 @@ module.exports = {
         const cart = db.prepare('SELECT * FROM carts WHERE user_id = ?').get(target.id);
 
         if (!cart) {
-            return interaction.reply({ content: `❌ **${target.tag}** adına aktif bir sepet veya talep bulunamadı.`, ephemeral: true });
+            return interaction.reply({ content: `❌ **${target.tag}** adına veritabanında kayıtlı bir işlem bulunamadı.`, ephemeral: true });
         }
 
+        const items = JSON.parse(cart.items || "[]");
+        const channelExists = interaction.guild.channels.cache.has(cart.channel_id);
+
         const embed = new EmbedBuilder()
-            .setTitle('Talep Yönetimi')
-            .setDescription(`**Müşteri:** <@${target.id}>\n**Kanal:** <#${cart.channel_id}>`)
+            .setTitle('Talep & Sepet Yönetimi')
+            .addFields(
+                { name: 'Müşteri', value: `<@${target.id}>`, inline: true },
+                { name: 'Kanal', value: channelExists ? `<#${cart.channel_id}>` : 'Kanal Silinmiş', inline: true },
+                { name: 'Ürünler', value: items.length > 0 ? items.join(', ') : 'Boş' }
+            )
             .setColor(config.colors.primary);
 
         const row = new ActionRowBuilder().addComponents(
