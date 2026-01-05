@@ -25,28 +25,28 @@ module.exports = async (interaction, client) => {
                 { id: interaction.guild.id, deny: [PermissionFlagsBits.ViewChannel] },
                 { id: interaction.user.id, allow: [PermissionFlagsBits.ViewChannel], deny: [PermissionFlagsBits.SendMessages] }
             ]
-        }).catch(err => {
-            console.error("Kanal oluşturma hatası: ID'nin bir KATEGORİ olduğundan emin ol.");
         });
-
-        if (!channel) return interaction.reply({ content: 'Kanal oluşturulamadı. Yöneticiye ID ayarlarını kontrol etmesini söyle.', ephemeral: true });
-        
         db.prepare('INSERT INTO carts VALUES (?, ?, ?)').run(interaction.user.id, channel.id, JSON.stringify([idx]));
     } else {
         channel = interaction.guild.channels.cache.get(cart.channel_id);
         const items = JSON.parse(cart.items);
         items.push(idx);
         db.prepare('UPDATE carts SET items = ? WHERE user_id = ?').run(JSON.stringify(items), interaction.user.id);
+
+        // Eski butonlu mesajları temizle (Sadece sepet kanalı içindeki butonları kaldırır)
+        const messages = await channel.messages.fetch({ limit: 10 });
+        const lastButtonMsg = messages.find(m => m.components.length > 0);
+        if (lastButtonMsg) await lastButtonMsg.edit({ components: [] });
     }
 
     const embed = new EmbedBuilder()
-        .setTitle('Sepet Güncellendi')
-        .setDescription(`**Eklenen Ürün:** ${product.name}\n**Fiyat:** ${product.price}${config.bot.currency}`)
+        .setTitle('Sepete Eklendi 🛒')
+        .setDescription(`**Ürün:** ${product.name}\n**Fiyat:** ${product.price}${config.bot.currency}`)
         .setColor(config.colors.primary);
 
     const row = new ActionRowBuilder().addComponents(
-        new ButtonBuilder().setCustomId('confirm_cart').setLabel('Siparişi Onayla').setStyle(ButtonStyle.Success),
-        new ButtonBuilder().setCustomId('cancel_cart').setLabel('Sepeti Sil').setStyle(ButtonStyle.Danger)
+        new ButtonBuilder().setCustomId('confirm_cart').setLabel('Siparişi Onayla ve Ticket Aç').setStyle(ButtonStyle.Success),
+        new ButtonBuilder().setCustomId('cancel_cart').setLabel('Sepeti İptal Et').setStyle(ButtonStyle.Danger)
     );
 
     await channel.send({ embeds: [embed], components: [row] });
