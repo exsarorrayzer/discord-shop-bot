@@ -12,13 +12,16 @@ module.exports = {
     async execute(interaction) {
         const config = JSON.parse(fs.readFileSync('./config.json', 'utf8'));
         const target = interaction.options.getUser('user');
+        
         const cart = db.prepare('SELECT * FROM carts WHERE user_id = ?').get(target.id);
 
-        if (!cart) return interaction.reply({ content: 'Bu kullanıcıya ait aktif bir talep/sepet bulunamadı.', ephemeral: true });
+        if (!cart) {
+            return interaction.reply({ content: `❌ **${target.tag}** adına aktif bir sepet veya talep bulunamadı.`, ephemeral: true });
+        }
 
         const embed = new EmbedBuilder()
             .setTitle('Talep Yönetimi')
-            .setDescription(`**Müşteri:** ${target.tag}\n**İçerik:** ${JSON.parse(cart.items).join(', ')}`)
+            .setDescription(`**Müşteri:** <@${target.id}>\n**Kanal:** <#${cart.channel_id}>`)
             .setColor(config.colors.primary);
 
         const row = new ActionRowBuilder().addComponents(
