@@ -1,50 +1,30 @@
-const { EmbedBuilder, ActionRowBuilder, ButtonBuilder, ButtonStyle, ModalBuilder, TextInputBuilder, TextInputStyle } = require('discord.js');
+const { EmbedBuilder } = require('discord.js');
 const db = require('../database/db');
 const fs = require('fs');
 
 module.exports = async (interaction, client) => {
+    if (!interaction.isButton() || !interaction.customId.startsWith('admin_')) return;
+
     const config = JSON.parse(fs.readFileSync('./config.json', 'utf8'));
+    const [_, action, targetId] = interaction.customId.split('_');
+    const cart = db.prepare('SELECT * FROM carts WHERE user_id = ?').get(targetId);
 
-    if (interaction.isButton() && interaction.customId.startsWith('admin_')) {
-        const [_, type, targetId] = interaction.customId.split('_');
+    if (action === 'deliver') {
         const targetUser = await client.users.fetch(targetId);
-        const cart = db.prepare('SELECT * FROM carts WHERE user_id = ?').get(targetId);
+        const embed = new EmbedBuilder()
+            .setTitle('Siparişiniz Teslim Edildi! 🎉')
+            .setDescription('Talebiniz admin tarafından onaylandı ve teslimat tamamlandı.')
+            .setColor(config.colors.success)
+            .setFooter({ text: config.messages.footer });
 
-        if (type === 'deliver') {
-            const embed = new EmbedBuilder()
-                .setTitle(`ADMIN - Sipariş Teslim Edildi`)
-                .setDescription(`Ürünleriniz başarıyla teslim edildi. Bizi tercih ettiğiniz için teşekkürler!`)
-                .setColor(config.colors.success)
-                .setFooter({ text: config.messages?.footer || "Luxury Shop" });
-
-            const row = new ActionRowBuilder().addComponents(
-                new ButtonBuilder().setCustomId('open_complaint').setLabel('Şikayet/İletişim').setStyle(ButtonStyle.Danger)
-            );
-
-            await targetUser.send({ embeds: [embed], components: [row] }).catch(() => {});
-        }
-
-        if (cart) {
-            const ch = interaction.guild.channels.cache.get(cart.channel_id);
-            if (ch) await ch.delete().catch(() => {});
-            db.prepare('DELETE FROM carts WHERE user_id = ?').run(targetId);
-        }
-        await interaction.reply({ content: 'İşlem tamamlandı.', ephemeral: true });
+        await targetUser.send({ embeds: [embed] }).catch(() => {});
     }
 
-    if (interaction.isButton() && interaction.customId === 'open_complaint') {
-        const modal = new ModalBuilder().setCustomId('complaint_modal').setTitle('Şikayet Formu');
-        const input = new TextInputBuilder().setCustomId('text').setLabel('Açıklama').setStyle(TextInputStyle.Paragraph).setRequired(true);
-        modal.addComponents(new ActionRowBuilder().addComponents(input));
-        await interaction.showModal(modal);
+    if (cart) {
+        const ch = interaction.guild.channels.cache.get(cart.channel_id);
+        if (ch) await ch.delete();
+        db.prepare('DELETE FROM carts WHERE user_id = ?').run(targetId);
     }
 
-    if (interaction.isModalSubmit() && interaction.customId === 'complaint_modal') {
-        const text = interaction.fields.getTextInputValue('text');
-        const log = client.channels.cache.get(config.channels.complaint_channel_id);
-        if (log) {
-            log.send({ content: `🚨 **Yeni Şikayet:**\nKullanıcı: ${interaction.user.tag}\nMesaj: ${text}` });
-        }
-        await interaction.reply({ content: 'Şikayetiniz iletildi.', ephemeral: true });
-    }
+    await interaction.reply({ content: 'Talep başarıyla sonuçlandırıldı ve kanal kapatıldı.', ephemeral: true });
 };
