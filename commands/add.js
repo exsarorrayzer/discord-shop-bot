@@ -4,14 +4,14 @@ const db = require('../database/db');
 module.exports = {
     data: new SlashCommandBuilder()
         .setName('add')
-        .setDescription('Ürün ekle')
+        .setDescription('Markete yeni ürün ekler')
         .setDefaultMemberPermissions(PermissionFlagsBits.Administrator)
-        .addStringOption(o => o.setName('index').setRequired(true).setDescription('ID'))
-        .addStringOption(o => o.setName('name').setRequired(true).setDescription('Ad'))
-        .addStringOption(o => o.setName('description').setRequired(true).setDescription('Açıklama'))
-        .addIntegerOption(o => o.setName('stock').setRequired(true).setDescription('Stok'))
-        .addNumberOption(o => o.setName('price').setRequired(true).setDescription('Fiyat'))
-        .addStringOption(o => o.setName('payment').setRequired(true).setDescription('Ödeme')),
+        .addStringOption(o => o.setName('index').setDescription('Ürün için benzersiz ID').setRequired(true))
+        .addStringOption(o => o.setName('name').setDescription('Ürünün adı').setRequired(true))
+        .addStringOption(o => o.setName('description').setDescription('Ürünün açıklaması').setRequired(true))
+        .addIntegerOption(o => o.setName('stock').setDescription('Stok miktarı').setRequired(true))
+        .addNumberOption(o => o.setName('price').setDescription('Birim fiyatı').setRequired(true))
+        .addStringOption(o => o.setName('payment').setDescription('Ödeme yöntemleri').setRequired(true)),
 
     async execute(interaction) {
         const data = [
