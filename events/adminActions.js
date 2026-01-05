@@ -10,21 +10,21 @@ module.exports = async (interaction, client) => {
     const cart = db.prepare('SELECT * FROM carts WHERE user_id = ?').get(targetId);
 
     if (action === 'deliver') {
-        const targetUser = await client.users.fetch(targetId);
-        const embed = new EmbedBuilder()
-            .setTitle('Siparişiniz Teslim Edildi! 🎉')
-            .setDescription('Talebiniz admin tarafından onaylandı ve teslimat tamamlandı.')
-            .setColor(config.colors.success)
-            .setFooter({ text: config.messages.footer });
-
-        await targetUser.send({ embeds: [embed] }).catch(() => {});
+        const targetUser = await client.users.fetch(targetId).catch(() => null);
+        if (targetUser) {
+            const embed = new EmbedBuilder()
+                .setTitle('Siparişiniz Teslim Edildi! 🎉')
+                .setDescription('Talebiniz onaylandı ve ürününüz teslim edildi.')
+                .setColor(config.colors.success);
+            await targetUser.send({ embeds: [embed] }).catch(() => {});
+        }
     }
 
     if (cart) {
         const ch = interaction.guild.channels.cache.get(cart.channel_id);
-        if (ch) await ch.delete();
+        if (ch) await ch.delete().catch(() => {});
         db.prepare('DELETE FROM carts WHERE user_id = ?').run(targetId);
     }
 
-    await interaction.reply({ content: 'Talep başarıyla sonuçlandırıldı ve kanal kapatıldı.', ephemeral: true });
+    await interaction.reply({ content: 'İşlem tamamlandı.', ephemeral: true });
 };
