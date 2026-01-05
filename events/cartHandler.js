@@ -1,0 +1,47 @@
+const { ActionRowBuilder, ButtonBuilder, ButtonStyle, ChannelType, PermissionFlagsBits, EmbedBuilder } = require('discord.js');
+const db = require('../database/db');
+const config = require('../config.json');
+
+module.exports = async (interaction, client) => {
+    if (!interaction.isButton() || !interaction.customId.startsWith('buy_')) return;
+
+    const banned = db.prepare('SELECT * FROM blacklist WHERE user_id = ?').get(interaction.user.id);
+    if (banned) return interaction.reply({ content: 'Karalistedesiniz.', ephemeral: true });
+
+    const idx = interaction.customId.split('_')[1];
+    const product = db.prepare('SELECT * FROM products WHERE idx = ?').get(idx);
+    if (!product || product.stock <= 0) return interaction.reply({ content: 'Stok yok.', ephemeral: true });
+
+    let cart = db.prepare('SELECT * FROM carts WHERE user_id = ?').get(interaction.user.id);
+    let channel;
+
+    if (!cart) {
+        channel = await interaction.guild.channels.create({
+            name: `sepet-${interaction.user.username}`,
+            parent: config.channels.order_category_id,
+            permissionOverwrites: [
+                { id: interaction.guild.id, deny: [PermissionFlagsBits.ViewChannel] },
+                { id: interaction.user.id, allow: [PermissionFlagsBits.ViewChannel], deny: [PermissionFlagsBits.SendMessages] }
+            ]
+        });
+        db.prepare('INSERT INTO carts VALUES (?, ?, ?)').run(interaction.user.id, channel.id, JSON.stringify([idx]));
+    } else {
+        channel = interaction.guild.channels.cache.get(cart.channel_id);
+        const items = JSON.parse(cart.items);
+        items.push(idx);
+        db.prepare('UPDATE carts SET items = ? WHERE user_id = ?').run(JSON.stringify(items), interaction.user.id);
+    }
+
+    const embed = new EmbedBuilder()
+        .setTitle('Sepet Güncellendi')
+        .setDescription(`**Eklenen:** ${product.name}\n**Fiyat:** ${product.price}${config.bot.currency}`)
+        .setColor(config.colors.primary);
+
+    const row = new ActionRowBuilder().addComponents(
+        new ButtonBuilder().setCustomId('confirm_cart').setLabel('Siparişi Onayla').setStyle(ButtonStyle.Success),
+        new ButtonBuilder().setCustomId('cancel_cart').setLabel('Sepeti Sil').setStyle(ButtonStyle.Danger)
+    );
+
+    await channel.send({ embeds: [embed], components: [row] });
+    await interaction.reply({ content: 'Sepete eklendi.', ephemeral: true });
+};
