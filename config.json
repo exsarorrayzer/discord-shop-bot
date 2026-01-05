@@ -1,0 +1,36 @@
+{
+  "bot": {
+    "token": "TOKEN_BURAYA",
+    "owner_id": "ID_BURAYA",
+    "status": "Luxury Shopping",
+    "currency": "₺",
+    "maintenance": false
+  },
+  "roles": {
+    "admin_role_id": "ID_BURAYA"
+  },
+  "channels": {
+    "log_channel_id": "ID_BURAYA",
+    "complaint_channel_id": "ID_BURAYA",
+    "order_category_id": "ID_BURAYA",
+    "giveaway_channel_id": "ID_BURAYA",
+    "dashboard_channel_id": "ID_BURAYA"
+  },
+  "colors": {
+    "primary": "#DAAB2D",
+    "background": "#020B13",
+    "success": "#00FF00",
+    "danger": "#FF0000"
+  },
+  "emojis": {
+    "logo": "🧿",
+    "cart": "🛒",
+    "gift": "🎁",
+    "crown": "👑"
+  },
+  "settings": {
+    "min_account_age_days": 7,
+    "invite_discount_per_person": 1,
+    "max_invite_discount": 20
+  }
+}
