@@ -1,8 +1,10 @@
 const { EmbedBuilder, ActionRowBuilder, ButtonBuilder, ButtonStyle, ModalBuilder, TextInputBuilder, TextInputStyle } = require('discord.js');
 const db = require('../database/db');
-const config = require('../config.json');
+const fs = require('fs');
 
 module.exports = async (interaction, client) => {
+    const config = JSON.parse(fs.readFileSync('./config.json', 'utf8'));
+
     if (interaction.isButton() && interaction.customId.startsWith('admin_')) {
         const [_, type, targetId] = interaction.customId.split('_');
         const targetUser = await client.users.fetch(targetId);
@@ -10,10 +12,10 @@ module.exports = async (interaction, client) => {
 
         if (type === 'deliver') {
             const embed = new EmbedBuilder()
-                .setTitle(`ADMIN - ${interaction.user.username} Ticketinizi Teslim Etti`)
-                .setDescription(`Ürünleriniz başarıyla teslim edildi.`)
+                .setTitle(`ADMIN - Sipariş Teslim Edildi`)
+                .setDescription(`Ürünleriniz başarıyla teslim edildi. Bizi tercih ettiğiniz için teşekkürler!`)
                 .setColor(config.colors.success)
-                .setFooter({ text: config.messages.footer });
+                .setFooter({ text: config.messages?.footer || "Luxury Shop" });
 
             const row = new ActionRowBuilder().addComponents(
                 new ButtonBuilder().setCustomId('open_complaint').setLabel('Şikayet/İletişim').setStyle(ButtonStyle.Danger)
@@ -27,7 +29,7 @@ module.exports = async (interaction, client) => {
             if (ch) await ch.delete().catch(() => {});
             db.prepare('DELETE FROM carts WHERE user_id = ?').run(targetId);
         }
-        await interaction.reply({ content: 'İşlem tamam.', ephemeral: true });
+        await interaction.reply({ content: 'İşlem tamamlandı.', ephemeral: true });
     }
 
     if (interaction.isButton() && interaction.customId === 'open_complaint') {
@@ -41,8 +43,8 @@ module.exports = async (interaction, client) => {
         const text = interaction.fields.getTextInputValue('text');
         const log = client.channels.cache.get(config.channels.complaint_channel_id);
         if (log) {
-            log.send({ content: `🚨 **Şikayet:**\nKullanıcı: ${interaction.user.tag}\nMesaj: ${text}` });
+            log.send({ content: `🚨 **Yeni Şikayet:**\nKullanıcı: ${interaction.user.tag}\nMesaj: ${text}` });
         }
-        await interaction.reply({ content: 'İletildi.', ephemeral: true });
+        await interaction.reply({ content: 'Şikayetiniz iletildi.', ephemeral: true });
     }
 };
