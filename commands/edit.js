@@ -1,48 +1,35 @@
-const { EmbedBuilder, ActionRowBuilder, ButtonBuilder, ButtonStyle, ModalBuilder, TextInputBuilder, TextInputStyle } = require('discord.js');
+const { SlashCommandBuilder, PermissionFlagsBits } = require('discord.js');
 const db = require('../database/db');
-const config = require('../config.json');
 
-module.exports = async (interaction, client) => {
-    if (interaction.isButton() && interaction.customId.startsWith('admin_')) {
-        const [_, type, targetId] = interaction.customId.split('_');
-        const targetUser = await client.users.fetch(targetId);
-        const cart = db.prepare('SELECT * FROM carts WHERE user_id = ?').get(targetId);
+module.exports = {
+    data: new SlashCommandBuilder()
+        .setName('edit')
+        .setDescription('Ürün bilgilerini günceller')
+        .setDefaultMemberPermissions(PermissionFlagsBits.Administrator)
+        .addStringOption(o => o.setName('index').setDescription('Düzenlenecek ürünün ID değeri').setRequired(true))
+        .addStringOption(o => o.setName('name').setDescription('Yeni ürün adı').setRequired(false))
+        .addStringOption(o => o.setName('description').setDescription('Yeni açıklama metni').setRequired(false))
+        .addIntegerOption(o => o.setName('stock').setDescription('Yeni stok sayısı').setRequired(false))
+        .addNumberOption(o => o.setName('price').setDescription('Yeni birim fiyatı').setRequired(false))
+        .addStringOption(o => o.setName('payment').setDescription('Yeni ödeme yöntemleri').setRequired(false)),
 
-        if (type === 'deliver') {
-            const embed = new EmbedBuilder()
-                .setTitle(`ADMIN - ${interaction.user.username} Ticketinizi Teslim Etti`)
-                .setDescription(`Ürünleriniz başarıyla teslim edildi.`)
-                .setColor(config.colors.success)
-                .setFooter({ text: config.messages.footer });
+    async execute(interaction) {
+        const idx = interaction.options.getString('index');
+        const product = db.prepare('SELECT * FROM products WHERE idx = ?').get(idx);
 
-            const row = new ActionRowBuilder().addComponents(
-                new ButtonBuilder().setCustomId('open_complaint').setLabel('Şikayet/İletişim').setStyle(ButtonStyle.Danger)
-            );
+        if (!product) return interaction.reply({ content: 'Ürün bulunamadı.', ephemeral: true });
 
-            await targetUser.send({ embeds: [embed], components: [row] }).catch(() => {});
-        }
+        const updates = {
+            name: interaction.options.getString('name') || product.name,
+            description: interaction.options.getString('description') || product.description,
+            stock: interaction.options.getInteger('stock') ?? product.stock,
+            price: interaction.options.getNumber('price') ?? product.price,
+            payment_methods: interaction.options.getString('payment') || product.payment_methods
+        };
 
-        if (cart) {
-            const ch = interaction.guild.channels.cache.get(cart.channel_id);
-            if (ch) await ch.delete().catch(() => {});
-            db.prepare('DELETE FROM carts WHERE user_id = ?').run(targetId);
-        }
-        await interaction.reply({ content: 'İşlem tamam.', ephemeral: true });
-    }
+        db.prepare('UPDATE products SET name = ?, description = ?, stock = ?, price = ?, payment_methods = ? WHERE idx = ?')
+          .run(updates.name, updates.description, updates.stock, updates.price, updates.payment_methods, idx);
 
-    if (interaction.isButton() && interaction.customId === 'open_complaint') {
-        const modal = new ModalBuilder().setCustomId('complaint_modal').setTitle('Şikayet Formu');
-        const input = new TextInputBuilder().setCustomId('text').setLabel('Açıklama').setStyle(TextInputStyle.Paragraph).setRequired(true);
-        modal.addComponents(new ActionRowBuilder().addComponents(input));
-        await interaction.showModal(modal);
-    }
-
-    if (interaction.isModalSubmit() && interaction.customId === 'complaint_modal') {
-        const text = interaction.fields.getTextInputValue('text');
-        const log = client.channels.cache.get(config.channels.complaint_channel_id);
-        if (log) {
-            log.send({ content: `🚨 **Şikayet:**\nKullanıcı: ${interaction.user.tag}\nMesaj: ${text}` });
-        }
-        await interaction.reply({ content: 'İletildi.', ephemeral: true });
+        await interaction.reply({ content: `✅ **${idx}** kodlu ürün güncellendi.`, ephemeral: true });
     }
 };
